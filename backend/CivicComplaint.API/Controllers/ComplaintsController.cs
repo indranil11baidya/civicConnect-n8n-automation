@@ -241,6 +241,37 @@ public class ComplaintsController : ControllerBase
         };
     }
 
+    [HttpPatch("{id}/classification")]
+    [Authorize(Roles = UserRoles.DepartmentStaffOrAdmin)]
+    [ProducesResponseType(typeof(ComplaintDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateClassification(
+        string id,
+        [FromBody] UpdateComplaintClassificationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _complaintService.UpdateClassificationAsync(
+            id,
+            request,
+            GetRole(),
+            GetDepartmentId(),
+            cancellationToken);
+
+        return result.Outcome switch
+        {
+            ComplaintOperationOutcome.Succeeded => Ok(result.Complaint),
+            ComplaintOperationOutcome.Forbidden => Forbid(),
+            ComplaintOperationOutcome.NotFound => NotFound(new
+            {
+                message = $"Complaint with ID '{id}' was not found."
+            }),
+            _ => throw new InvalidOperationException(
+                "Unknown complaint classification update outcome.")
+        };
+    }
+
     [HttpPatch("{id}/assign")]
     [Authorize(Roles = UserRoles.DepartmentStaffOrAdmin)]
     [ProducesResponseType(typeof(ComplaintDto), StatusCodes.Status200OK)]

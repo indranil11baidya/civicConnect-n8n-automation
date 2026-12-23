@@ -64,6 +64,13 @@ Task<ComplaintDto?> UpdateAsync(
         string? departmentId,
         CancellationToken cancellationToken = default);
 
+    Task<ComplaintOperationResult> UpdateClassificationAsync(
+        string id,
+        UpdateComplaintClassificationRequest request,
+        string role,
+        string? departmentId,
+        CancellationToken cancellationToken = default);
+
     Task<ComplaintDto?> PatchAsync(
         string id,
         PatchComplaintRequest request,

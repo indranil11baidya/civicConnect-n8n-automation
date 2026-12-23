@@ -126,6 +126,16 @@ Content-Type: application/json
   "status": "In Progress"
 }
 
+### Update complaint classification (department staff for their own department or admin)
+PATCH {{CivicComplaint.API_HostAddress}}/api/Complaints/{{complaintId}}/classification
+Authorization: Bearer {{staffAccessToken}}
+Content-Type: application/json
+
+{
+  "category": "Water",
+  "priority": "High"
+}
+
 ### Assign a complaint to a department staff member
 PATCH {{CivicComplaint.API_HostAddress}}/api/complaints/{{complaintId}}/assign
 Authorization: Bearer {{staffAccessToken}}

@@ -185,6 +185,174 @@ public sealed class ComplaintStatusApiTests
     }
 
     [Fact]
+    public async Task DepartmentStaff_CanUpdateClassificationInOwnDepartment()
+    {
+        using var factory = CreateFactoryWithComplaint();
+        using var client = factory.CreateClient();
+        var token = await AuthApiTests.CreateTokenForUserAsync(
+            factory,
+            "staff@example.com",
+            UserRoles.DepartmentStaff,
+            ComplaintDepartmentId);
+
+        using var response = await SendClassificationUpdateAsync(
+            client,
+            token,
+            ComplaintId,
+            new UpdateComplaintClassificationRequest { Priority = "High" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var updated = factory.ComplaintRepository.Find(ComplaintId);
+        Assert.NotNull(updated);
+        Assert.Equal("High", updated.Priority);
+        Assert.True(updated.SlaDueAt > DateTime.UtcNow);
+    }
+
+    [Fact]
+    public async Task Admin_CanChangeCategoryAndReassignDepartment()
+    {
+        using var factory = CreateFactoryWithComplaint();
+        factory.DepartmentRepository.Add(new Department
+        {
+            Id = "water",
+            Code = "WAT",
+            Name = "Water",
+            IsActive = true
+        });
+        var complaint = factory.ComplaintRepository.Find(ComplaintId)!;
+        complaint.AssignedStaffId = "staff-1";
+        using var client = factory.CreateClient();
+        var token = await AuthApiTests.CreateTokenForUserAsync(
+            factory,
+            "admin@example.com",
+            UserRoles.Admin,
+            null);
+
+        using var response = await SendClassificationUpdateAsync(
+            client,
+            token,
+            ComplaintId,
+            new UpdateComplaintClassificationRequest { Category = "Water" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Water", complaint.Category);
+        Assert.Equal("water", complaint.DepartmentId);
+        Assert.Null(complaint.AssignedStaffId);
+    }
+
+    [Fact]
+    public async Task DepartmentStaff_CannotUpdateClassificationInAnotherDepartment()
+    {
+        using var factory = CreateFactoryWithComplaint();
+        using var client = factory.CreateClient();
+        var token = await AuthApiTests.CreateTokenForUserAsync(
+            factory,
+            "staff@example.com",
+            UserRoles.DepartmentStaff,
+            "water");
+
+        using var response = await SendClassificationUpdateAsync(
+            client,
+            token,
+            ComplaintId,
+            new UpdateComplaintClassificationRequest { Priority = "High" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(
+            "Medium",
+            factory.ComplaintRepository.Find(ComplaintId)?.Priority);
+    }
+
+    [Fact]
+    public async Task Citizen_CannotUpdateComplaintClassification()
+    {
+        using var factory = CreateFactoryWithComplaint();
+        using var client = factory.CreateClient();
+        var token = await AuthApiTests.CreateTokenForUserAsync(
+            factory,
+            "citizen@example.com",
+            UserRoles.Citizen,
+            null);
+
+        using var response = await SendClassificationUpdateAsync(
+            client,
+            token,
+            ComplaintId,
+            new UpdateComplaintClassificationRequest { Category = "Water" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(
+            "Garbage",
+            factory.ComplaintRepository.Find(ComplaintId)?.Category);
+    }
+
+    [Fact]
+    public async Task ClassificationUpdate_WithNoFields_ReturnsBadRequest()
+    {
+        using var factory = CreateFactoryWithComplaint();
+        using var client = factory.CreateClient();
+        var token = await AuthApiTests.CreateTokenForUserAsync(
+            factory,
+            "admin@example.com",
+            UserRoles.Admin,
+            null);
+
+        using var response = await SendClassificationUpdateAsync(
+            client,
+            token,
+            ComplaintId,
+            new UpdateComplaintClassificationRequest());
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(
+            "Medium",
+            factory.ComplaintRepository.Find(ComplaintId)?.Priority);
+    }
+
+    [Fact]
+    public async Task ClassificationUpdate_WithInvalidPriority_ReturnsBadRequest()
+    {
+        using var factory = CreateFactoryWithComplaint();
+        using var client = factory.CreateClient();
+        var token = await AuthApiTests.CreateTokenForUserAsync(
+            factory,
+            "admin@example.com",
+            UserRoles.Admin,
+            null);
+
+        using var response = await SendClassificationUpdateAsync(
+            client,
+            token,
+            ComplaintId,
+            new UpdateComplaintClassificationRequest { Priority = "Urgent" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(
+            "Medium",
+            factory.ComplaintRepository.Find(ComplaintId)?.Priority);
+    }
+
+    [Fact]
+    public async Task ClassificationUpdate_ForMissingComplaint_ReturnsNotFound()
+    {
+        using var factory = CreateFactoryWithComplaint();
+        using var client = factory.CreateClient();
+        var token = await AuthApiTests.CreateTokenForUserAsync(
+            factory,
+            "admin@example.com",
+            UserRoles.Admin,
+            null);
+
+        using var response = await SendClassificationUpdateAsync(
+            client,
+            token,
+            "missing-complaint",
+            new UpdateComplaintClassificationRequest { Priority = "High" });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task GeneralComplaintPatch_CannotChangeStatus()
     {
         using var factory = CreateFactoryWithComplaint();
@@ -243,6 +411,29 @@ public sealed class ComplaintStatusApiTests
             {
                 Status = status
             })
+        };
+
+        if (token is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue(
+                "Bearer",
+                token);
+        }
+
+        return client.SendAsync(request);
+    }
+
+    private static Task<HttpResponseMessage> SendClassificationUpdateAsync(
+        HttpClient client,
+        string? token,
+        string complaintId,
+        UpdateComplaintClassificationRequest update)
+    {
+        var request = new HttpRequestMessage(
+            HttpMethod.Patch,
+            $"/api/Complaints/{complaintId}/classification")
+        {
+            Content = JsonContent.Create(update)
         };
 
         if (token is not null)

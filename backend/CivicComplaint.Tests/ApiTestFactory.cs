@@ -318,7 +318,9 @@ internal sealed class InMemoryDepartmentRepository : IDepartmentRepository
         string code,
         CancellationToken cancellationToken = default)
     {
-        return Task.FromResult<Department?>(null);
+        return Task.FromResult(
+            _departments.Values.FirstOrDefault(
+                department => department.Code == code));
     }
 
     public Task<IReadOnlyList<Department>> GetAllActiveAsync(

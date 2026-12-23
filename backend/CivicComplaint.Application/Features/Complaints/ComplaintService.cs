@@ -20,6 +20,8 @@ public class ComplaintService : IComplaintService
     _updateComplaintValidator;
     private readonly IValidator<UpdateComplaintStatusRequest>
         _updateComplaintStatusValidator;
+    private readonly IValidator<UpdateComplaintClassificationRequest>
+        _updateComplaintClassificationValidator;
     public ComplaintService(
     IComplaintRepository complaintRepository,
     IAuthRepository authRepository,
@@ -27,7 +29,9 @@ public class ComplaintService : IComplaintService
     DepartmentAssignmentService departmentAssignmentService,
     SlaCalculationService slaCalculationService,
     IValidator<UpdateComplaintRequest> updateComplaintValidator,
-    IValidator<UpdateComplaintStatusRequest> updateComplaintStatusValidator)
+    IValidator<UpdateComplaintStatusRequest> updateComplaintStatusValidator,
+    IValidator<UpdateComplaintClassificationRequest>
+        updateComplaintClassificationValidator)
     {
         _complaintRepository = complaintRepository;
         _authRepository = authRepository;
@@ -36,6 +40,8 @@ public class ComplaintService : IComplaintService
         _slaCalculationService = slaCalculationService;
         _updateComplaintValidator = updateComplaintValidator;
         _updateComplaintStatusValidator = updateComplaintStatusValidator;
+        _updateComplaintClassificationValidator =
+            updateComplaintClassificationValidator;
     }
 
     public async Task<IReadOnlyList<ComplaintDto>> GetAllAsync(
@@ -362,6 +368,80 @@ public class ComplaintService : IComplaintService
         }
 
         complaint.AssignedStaffId = staff.Id;
+        complaint.UpdatedAt = DateTime.UtcNow;
+        var updated = await _complaintRepository.UpdateAsync(
+            complaint,
+            cancellationToken);
+
+        return updated
+            ? new ComplaintOperationResult(
+                ComplaintOperationOutcome.Succeeded,
+                MapToDto(complaint))
+            : new ComplaintOperationResult(
+                ComplaintOperationOutcome.NotFound);
+    }
+
+    public async Task<ComplaintOperationResult> UpdateClassificationAsync(
+        string id,
+        UpdateComplaintClassificationRequest request,
+        string role,
+        string? departmentId,
+        CancellationToken cancellationToken = default)
+    {
+        await _updateComplaintClassificationValidator.ValidateAndThrowAsync(
+            request,
+            cancellationToken);
+
+        var complaint = await _complaintRepository.GetByIdAsync(
+            id,
+            cancellationToken);
+        if (complaint is null)
+        {
+            return new ComplaintOperationResult(
+                ComplaintOperationOutcome.NotFound);
+        }
+
+        if (!CanManageComplaint(complaint, role, departmentId))
+        {
+            return new ComplaintOperationResult(
+                ComplaintOperationOutcome.Forbidden);
+        }
+
+        var categoryChanged = request.Category is not null &&
+            !string.Equals(
+                complaint.Category,
+                request.Category,
+                StringComparison.OrdinalIgnoreCase);
+        var priorityChanged = request.Priority is not null &&
+            !string.Equals(
+                complaint.Priority,
+                request.Priority,
+                StringComparison.OrdinalIgnoreCase);
+
+        if (categoryChanged)
+        {
+            var newDepartmentId =
+                await _departmentAssignmentService.GetDepartmentIdAsync(
+                    request.Category!,
+                    cancellationToken);
+
+            if (complaint.DepartmentId != newDepartmentId)
+            {
+                complaint.DepartmentId = newDepartmentId;
+                complaint.AssignedStaffId = null;
+            }
+
+            complaint.Category = request.Category!;
+        }
+
+        if (priorityChanged)
+        {
+            complaint.Priority = request.Priority!;
+            complaint.SlaDueAt = _slaCalculationService.CalculateDueDate(
+                complaint.Priority,
+                DateTime.UtcNow);
+        }
+
         complaint.UpdatedAt = DateTime.UtcNow;
         var updated = await _complaintRepository.UpdateAsync(
             complaint,
