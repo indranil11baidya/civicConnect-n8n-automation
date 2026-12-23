@@ -129,7 +129,9 @@ internal sealed class InMemoryAuthRepository : IAuthRepository
     {
         return Task.FromResult<IReadOnlyList<UserAccount>>(
             _users.Values
-                .Where(user => user.Role is UserRoles.Admin or UserRoles.DepartmentStaff)
+                .Where(user => user.Role is UserRoles.Admin
+                    or UserRoles.DepartmentStaff
+                    or UserRoles.AutomationService)
                 .OrderBy(user => user.FullName)
                 .ToList());
     }

@@ -57,6 +57,8 @@ interface ManagedUser {
   departmentName: string | null
 }
 
+type ManagedRole = 'Admin' | 'DepartmentStaff' | 'AutomationService'
+
 interface DepartmentOption {
   id: string
   name: string
@@ -828,7 +830,7 @@ function TrackComplaint({ session }: { session: AuthSession }) {
 function AdminUserManagement({ session }: { session: AuthSession }) {
   const [users, setUsers] = useState<ManagedUser[]>([])
   const [departments, setDepartments] = useState<DepartmentOption[]>([])
-  const [role, setRole] = useState<'Admin' | 'DepartmentStaff'>('DepartmentStaff')
+  const [role, setRole] = useState<ManagedRole>('DepartmentStaff')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [editingStaffId, setEditingStaffId] = useState<string | null>(null)
@@ -1003,8 +1005,9 @@ function AdminUserManagement({ session }: { session: AuthSession }) {
         <div>
           <h2 className="text-lg font-semibold text-slate-800">Create a privileged account</h2>
           <p className="mt-1 text-sm text-slate-500">
-            Only administrators can create admins or department staff. Citizens
-            continue to register through the public sign-up page.
+            Create administrator, department staff, or automation service
+            accounts. Citizens continue to register through the public sign-up
+            page.
           </p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -1046,14 +1049,19 @@ function AdminUserManagement({ session }: { session: AuthSession }) {
             <select
               className={`${fieldClass} mt-1`}
               value={role}
-              onChange={(event) =>
+              onChange={(event) => {
+                const selectedRole = event.target.value
                 setRole(
-                  event.target.value === 'Admin' ? 'Admin' : 'DepartmentStaff',
+                  selectedRole === 'Admin' ||
+                    selectedRole === 'AutomationService'
+                    ? selectedRole
+                    : 'DepartmentStaff',
                 )
-              }
+              }}
             >
               <option value="DepartmentStaff">Department staff</option>
               <option value="Admin">Administrator</option>
+              <option value="AutomationService">Automation service</option>
             </select>
           </label>
         </div>
@@ -1081,7 +1089,9 @@ function AdminUserManagement({ session }: { session: AuthSession }) {
       </form>
 
       <section className={cardClass}>
-        <h2 className="text-lg font-semibold text-slate-800">Administrators and staff</h2>
+        <h2 className="text-lg font-semibold text-slate-800">
+          Administrators, staff, and automation accounts
+        </h2>
         {loading ? (
           <p className="py-6 text-slate-500">Loading accounts…</p>
         ) : users.length === 0 ? (

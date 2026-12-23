@@ -64,7 +64,7 @@ public sealed class AdminController(
             UserProvisioningOutcome.InvalidRole => BadRequest(
                 new ProblemDetails
                 {
-                    Title = "Only Admin and DepartmentStaff accounts can be provisioned here.",
+                    Title = "Only Admin, DepartmentStaff, and AutomationService accounts can be provisioned here.",
                     Status = StatusCodes.Status400BadRequest
                 }),
             _ => throw new InvalidOperationException(

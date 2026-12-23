@@ -73,6 +73,7 @@ public class ComplaintLocationDocument
     public double Longitude { get; set; }
 }
 
+
 public class AiClassificationDocument
 {
     [BsonElement("provider")]
@@ -83,4 +84,13 @@ public class AiClassificationDocument
 
     [BsonElement("requiresReview")]
     public bool RequiresReview { get; set; }
+
+    [BsonElement("suggestedCategory")]
+    public string? SuggestedCategory { get; set; }
+
+    [BsonElement("suggestedPriority")]
+    public string? SuggestedPriority { get; set; }
+
+    [BsonElement("suggestedDepartmentCode")]
+    public string? SuggestedDepartmentCode { get; set; }
 }

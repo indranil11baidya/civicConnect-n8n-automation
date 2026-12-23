@@ -242,7 +242,8 @@ public class ComplaintsController : ControllerBase
     }
 
     [HttpPatch("{id}/classification")]
-    [Authorize(Roles = UserRoles.DepartmentStaffOrAdmin)]
+    [Authorize(Roles =
+    UserRoles.DepartmentStaffOrAdmin + "," + UserRoles.AutomationService)]
     [ProducesResponseType(typeof(ComplaintDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

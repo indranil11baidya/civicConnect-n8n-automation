@@ -1,3 +1,4 @@
+
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Cryptography;
 using System.Security.Claims;
@@ -21,6 +22,7 @@ public sealed class JwtAuthService(
     IOptions<AdminBootstrapSettings> adminBootstrapSettings) : IAuthService
 {
     private readonly JwtSettings _jwtSettings = jwtSettings.Value;
+
     private readonly string _adminBootstrapToken =
         adminBootstrapSettings.Value.Token ?? string.Empty;
 
@@ -29,6 +31,7 @@ public sealed class JwtAuthService(
         CancellationToken cancellationToken = default)
     {
         var email = request.Email.Trim();
+
         var user = new UserAccount
         {
             Id = Guid.NewGuid().ToString("N"),
@@ -37,9 +40,15 @@ public sealed class JwtAuthService(
             NormalizedEmail = email.ToUpperInvariant(),
             Role = UserRoles.Citizen
         };
-        user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
 
-        var created = await authRepository.CreateAsync(user, cancellationToken);
+        user.PasswordHash = passwordHasher.HashPassword(
+            user,
+            request.Password);
+
+        var created = await authRepository.CreateAsync(
+            user,
+            cancellationToken);
+
         return created ? CreateAuthResponse(user) : null;
     }
 
@@ -48,6 +57,7 @@ public sealed class JwtAuthService(
         CancellationToken cancellationToken = default)
     {
         var normalizedEmail = request.Email.Trim().ToUpperInvariant();
+
         var user = await authRepository.GetByEmailAsync(
             normalizedEmail,
             cancellationToken);
@@ -71,6 +81,7 @@ public sealed class JwtAuthService(
         var staff = await authRepository.GetDepartmentStaffAsync(
             departmentId,
             cancellationToken);
+
         return staff.Select(user => new StaffMemberDto(
             user.Id,
             user.FullName,
@@ -81,9 +92,12 @@ public sealed class JwtAuthService(
     public async Task<IReadOnlyList<ManagedUserDto>> GetManagedUsersAsync(
         CancellationToken cancellationToken = default)
     {
-        var users = await authRepository.GetManagedUsersAsync(cancellationToken);
+        var users = await authRepository.GetManagedUsersAsync(
+            cancellationToken);
+
         var departments = await departmentRepository.GetAllActiveAsync(
             cancellationToken);
+
         var departmentNames = departments.ToDictionary(
             department => department.Id,
             department => department.Name,
@@ -106,6 +120,7 @@ public sealed class JwtAuthService(
     {
         var departments = await departmentRepository.GetAllActiveAsync(
             cancellationToken);
+
         return departments.Select(department => new DepartmentOptionDto(
             department.Id,
             department.Name)).ToList();
@@ -115,20 +130,27 @@ public sealed class JwtAuthService(
         CreateManagedUserRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (request.Role is not UserRoles.Admin and not UserRoles.DepartmentStaff)
+        // Allow only the supported managed account roles.
+        if (request.Role is not UserRoles.Admin
+            and not UserRoles.DepartmentStaff
+            and not UserRoles.AutomationService)
         {
             return new UserProvisioningResult(
                 UserProvisioningOutcome.InvalidRole);
         }
 
         string? departmentName = null;
+
+        // Department staff must belong to a valid active department.
         if (request.Role == UserRoles.DepartmentStaff)
         {
             var department = string.IsNullOrWhiteSpace(request.DepartmentId)
                 ? null
-                : (await departmentRepository.GetAllActiveAsync(cancellationToken))
+                : (await departmentRepository.GetAllActiveAsync(
+                    cancellationToken))
                     .FirstOrDefault(candidate =>
                         candidate.Id == request.DepartmentId);
+
             if (department is null)
             {
                 return new UserProvisioningResult(
@@ -137,6 +159,7 @@ public sealed class JwtAuthService(
 
             departmentName = department.Name;
         }
+        // Admin and AutomationService must not have a department.
         else if (!string.IsNullOrWhiteSpace(request.DepartmentId))
         {
             return new UserProvisioningResult(
@@ -151,7 +174,10 @@ public sealed class JwtAuthService(
             request.Role == UserRoles.DepartmentStaff
                 ? request.DepartmentId
                 : null);
-        if (!await authRepository.CreateAsync(user, cancellationToken))
+
+        if (!await authRepository.CreateAsync(
+            user,
+            cancellationToken))
         {
             return new UserProvisioningResult(
                 UserProvisioningOutcome.EmailAlreadyExists);
@@ -166,8 +192,12 @@ public sealed class JwtAuthService(
         BootstrapAdminRequest request,
         CancellationToken cancellationToken = default)
     {
-        var expectedToken = Encoding.UTF8.GetBytes(_adminBootstrapToken);
-        var suppliedToken = Encoding.UTF8.GetBytes(request.BootstrapToken);
+        var expectedToken = Encoding.UTF8.GetBytes(
+            _adminBootstrapToken);
+
+        var suppliedToken = Encoding.UTF8.GetBytes(
+            request.BootstrapToken);
+
         if (expectedToken.Length < 32)
         {
             return new AdminBootstrapResult(
@@ -195,6 +225,7 @@ public sealed class JwtAuthService(
             request.Password,
             UserRoles.Admin,
             null);
+
         if (!await authRepository.CreateFirstAdminAsync(
             user,
             cancellationToken))
@@ -208,6 +239,7 @@ public sealed class JwtAuthService(
             var existing = await authRepository.GetByEmailAsync(
                 user.NormalizedEmail,
                 cancellationToken);
+
             return existing is not null
                 ? new AdminBootstrapResult(
                     AdminBootstrapOutcome.EmailAlreadyExists)
@@ -225,16 +257,22 @@ public sealed class JwtAuthService(
         UpdateManagedStaffRequest request,
         CancellationToken cancellationToken = default)
     {
-        var user = await authRepository.GetByIdAsync(userId, cancellationToken);
+        var user = await authRepository.GetByIdAsync(
+            userId,
+            cancellationToken);
+
         if (user is null || user.Role != UserRoles.DepartmentStaff)
         {
-            return new StaffMutationResult(StaffMutationOutcome.NotFound);
+            return new StaffMutationResult(
+                StaffMutationOutcome.NotFound);
         }
 
         var departments = await departmentRepository.GetAllActiveAsync(
             cancellationToken);
+
         var department = departments.FirstOrDefault(
             candidate => candidate.Id == request.DepartmentId);
+
         if (department is null)
         {
             return new StaffMutationResult(
@@ -242,19 +280,24 @@ public sealed class JwtAuthService(
         }
 
         var assignmentsCleared = 0L;
+
         if (!string.Equals(
             user.DepartmentId,
             department.Id,
             StringComparison.Ordinal))
         {
-            assignmentsCleared = await complaintRepository.UnassignStaffAsync(
-                user.Id,
-                cancellationToken);
+            assignmentsCleared =
+                await complaintRepository.UnassignStaffAsync(
+                    user.Id,
+                    cancellationToken);
         }
 
         user.FullName = request.FullName.Trim();
         user.DepartmentId = department.Id;
-        if (!await authRepository.UpdateStaffAsync(user, cancellationToken))
+
+        if (!await authRepository.UpdateStaffAsync(
+            user,
+            cancellationToken))
         {
             return new StaffMutationResult(
                 StaffMutationOutcome.NotFound,
@@ -271,18 +314,25 @@ public sealed class JwtAuthService(
         string userId,
         CancellationToken cancellationToken = default)
     {
-        var user = await authRepository.GetByIdAsync(userId, cancellationToken);
+        var user = await authRepository.GetByIdAsync(
+            userId,
+            cancellationToken);
+
         if (user is null || user.Role != UserRoles.DepartmentStaff)
         {
-            return new StaffMutationResult(StaffMutationOutcome.NotFound);
+            return new StaffMutationResult(
+                StaffMutationOutcome.NotFound);
         }
 
-        var assignmentsCleared = await complaintRepository.UnassignStaffAsync(
-            user.Id,
-            cancellationToken);
+        var assignmentsCleared =
+            await complaintRepository.UnassignStaffAsync(
+                user.Id,
+                cancellationToken);
+
         var deleted = await authRepository.DeleteStaffAsync(
             user.Id,
             cancellationToken);
+
         return deleted
             ? new StaffMutationResult(
                 StaffMutationOutcome.Deleted,
@@ -300,6 +350,7 @@ public sealed class JwtAuthService(
         string? departmentId)
     {
         var trimmedEmail = email.Trim();
+
         var user = new UserAccount
         {
             Id = Guid.NewGuid().ToString("N"),
@@ -309,7 +360,11 @@ public sealed class JwtAuthService(
             Role = role,
             DepartmentId = departmentId
         };
-        user.PasswordHash = passwordHasher.HashPassword(user, password);
+
+        user.PasswordHash = passwordHasher.HashPassword(
+            user,
+            password);
+
         return user;
     }
 
@@ -328,21 +383,32 @@ public sealed class JwtAuthService(
     {
         var now = DateTimeOffset.UtcNow;
         var expiresAt = now.AddHours(1);
+
         var claims = new[]
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id),
             new Claim(JwtRegisteredClaimNames.Email, user.Email),
             new Claim(ClaimTypes.Name, user.FullName),
             new Claim(ClaimTypes.Role, user.Role),
-            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N"))
+            new Claim(
+                JwtRegisteredClaimNames.Jti,
+                Guid.NewGuid().ToString("N"))
         };
+
         if (!string.IsNullOrWhiteSpace(user.DepartmentId))
         {
-            claims = [.. claims, new Claim("departmentId", user.DepartmentId)];
+            claims =
+            [
+                .. claims,
+                new Claim("departmentId", user.DepartmentId)
+            ];
         }
+
         var credentials = new SigningCredentials(
-            new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtSettings.Key)),
+            new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(_jwtSettings.Key)),
             SecurityAlgorithms.HmacSha256);
+
         var token = new JwtSecurityToken(
             issuer: _jwtSettings.Issuer,
             audience: _jwtSettings.Audience,

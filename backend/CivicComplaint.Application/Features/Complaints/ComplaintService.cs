@@ -6,6 +6,9 @@ using CivicComplaint.Domain.Entities;
 using FluentValidation;
 using CivicComplaint.Application.Features.Departments.Services;
 using CivicComplaint.Domain.Constants;
+using CivicComplaint.Domain.ValueObjects;
+using CivicComplaint.Application.Options;
+using Microsoft.Extensions.Options;
 
 namespace CivicComplaint.Application.Features.Complaints.Services;
 
@@ -16,22 +19,29 @@ public class ComplaintService : IComplaintService
     private readonly IValidator<CreateComplaintRequest> _createComplaintValidator;
     private readonly SlaCalculationService _slaCalculationService;
     private readonly DepartmentAssignmentService _departmentAssignmentService;
+
     private readonly IValidator<UpdateComplaintRequest>
-    _updateComplaintValidator;
+        _updateComplaintValidator;
+
     private readonly IValidator<UpdateComplaintStatusRequest>
         _updateComplaintStatusValidator;
+
     private readonly IValidator<UpdateComplaintClassificationRequest>
         _updateComplaintClassificationValidator;
+
+    private readonly IOptions<AiClassificationOptions> _aiClassificationOptions;
+
     public ComplaintService(
-    IComplaintRepository complaintRepository,
-    IAuthRepository authRepository,
-    IValidator<CreateComplaintRequest> createComplaintValidator,
-    DepartmentAssignmentService departmentAssignmentService,
-    SlaCalculationService slaCalculationService,
-    IValidator<UpdateComplaintRequest> updateComplaintValidator,
-    IValidator<UpdateComplaintStatusRequest> updateComplaintStatusValidator,
-    IValidator<UpdateComplaintClassificationRequest>
-        updateComplaintClassificationValidator)
+        IComplaintRepository complaintRepository,
+        IAuthRepository authRepository,
+        IValidator<CreateComplaintRequest> createComplaintValidator,
+        DepartmentAssignmentService departmentAssignmentService,
+        SlaCalculationService slaCalculationService,
+        IValidator<UpdateComplaintRequest> updateComplaintValidator,
+        IValidator<UpdateComplaintStatusRequest> updateComplaintStatusValidator,
+        IValidator<UpdateComplaintClassificationRequest>
+            updateComplaintClassificationValidator,
+        IOptions<AiClassificationOptions> aiClassificationOptions)
     {
         _complaintRepository = complaintRepository;
         _authRepository = authRepository;
@@ -42,6 +52,7 @@ public class ComplaintService : IComplaintService
         _updateComplaintStatusValidator = updateComplaintStatusValidator;
         _updateComplaintClassificationValidator =
             updateComplaintClassificationValidator;
+        _aiClassificationOptions = aiClassificationOptions;
     }
 
     public async Task<IReadOnlyList<ComplaintDto>> GetAllAsync(
@@ -74,7 +85,9 @@ public class ComplaintService : IComplaintService
         var complaint = await _complaintRepository.GetByIdAsync(
             id,
             cancellationToken);
-        return BuildReadableResult(complaint, role, userId, departmentId);
+
+        return BuildReadableResult(
+            complaint, role, userId, departmentId);
     }
 
     public async Task<IReadOnlyList<ComplaintDto>> GetMyComplaintsAsync(
@@ -84,6 +97,7 @@ public class ComplaintService : IComplaintService
         var complaints = await _complaintRepository.GetByCitizenIdAsync(
             citizenId,
             cancellationToken);
+
         return complaints.Select(MapToDto).ToList();
     }
 
@@ -97,7 +111,9 @@ public class ComplaintService : IComplaintService
         var complaint = await _complaintRepository.GetByTicketNumberAsync(
             ticketNumber,
             cancellationToken);
-        return BuildReadableResult(complaint, role, userId, departmentId);
+
+        return BuildReadableResult(
+            complaint, role, userId, departmentId);
     }
 
     public async Task<ComplaintDashboardDto> GetDashboardAsync(
@@ -105,6 +121,7 @@ public class ComplaintService : IComplaintService
     {
         var counts = await _complaintRepository.GetStatusCountsAsync(
             cancellationToken);
+
         return new ComplaintDashboardDto(
             counts.Total,
             counts.Submitted,
@@ -168,29 +185,29 @@ public class ComplaintService : IComplaintService
     }
 
     public async Task<ComplaintDto> CreateAsync(
-    CreateComplaintRequest request,
-    CancellationToken cancellationToken = default)
+        CreateComplaintRequest request,
+        CancellationToken cancellationToken = default)
     {
-        // Validate the incoming request.
         await _createComplaintValidator.ValidateAndThrowAsync(
             request,
             cancellationToken);
 
         var now = DateTime.UtcNow;
 
-        var departmentId = await _departmentAssignmentService.GetDepartmentIdAsync(
-            request.Category,
-            cancellationToken);
+        var departmentId =
+            await _departmentAssignmentService.GetDepartmentIdAsync(
+                request.Category,
+                cancellationToken);
 
         var slaDueAt = _slaCalculationService.CalculateDueDate(
             request.Priority,
             now);
 
-        // Create the domain entity.
         var complaint = new Complaint
         {
             Id = $"complaint_{Guid.NewGuid():N}",
-            TicketNumber = $"CCM-{DateTime.UtcNow:yyyy}-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
+            TicketNumber =
+                $"CCM-{DateTime.UtcNow:yyyy}-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
             CitizenId = request.CitizenId,
             Title = request.Title,
             Description = request.Description,
@@ -199,7 +216,7 @@ public class ComplaintService : IComplaintService
             Status = "Submitted",
             DepartmentId = departmentId,
 
-            Location = new CivicComplaint.Domain.ValueObjects.ComplaintLocation
+            Location = new ComplaintLocation
             {
                 Address = request.Location.Address,
                 City = request.Location.City,
@@ -209,33 +226,27 @@ public class ComplaintService : IComplaintService
                 Longitude = request.Location.Longitude
             },
 
-
             CreatedAt = now,
             UpdatedAt = now,
             SlaDueAt = slaDueAt
         };
 
-        // Save the complaint.
         await _complaintRepository.CreateAsync(
             complaint,
             cancellationToken);
 
-        // Return the created complaint.
         return MapToDto(complaint);
     }
-
 
     public async Task<ComplaintDto?> UpdateAsync(
         string id,
         UpdateComplaintRequest request,
         CancellationToken cancellationToken = default)
     {
-        // 1. Validate request
         await _updateComplaintValidator.ValidateAndThrowAsync(
             request,
             cancellationToken);
 
-        // 2. Find existing complaint
         var complaint = await _complaintRepository.GetByIdAsync(
             id,
             cancellationToken);
@@ -243,7 +254,8 @@ public class ComplaintService : IComplaintService
         if (complaint is null)
             return null;
 
-        return await ApplyUpdateAsync(complaint, request, cancellationToken);
+        return await ApplyUpdateAsync(
+            complaint, request, cancellationToken);
     }
 
     public async Task<ComplaintDto?> PatchAsync(
@@ -264,6 +276,7 @@ public class ComplaintService : IComplaintService
             Description = request.Description ?? complaint.Description,
             Category = request.Category ?? complaint.Category,
             Priority = request.Priority ?? complaint.Priority,
+
             Location = new ComplaintLocationDto
             {
                 Address = request.Location?.Address ?? complaint.Location.Address,
@@ -279,7 +292,8 @@ public class ComplaintService : IComplaintService
             updateRequest,
             cancellationToken);
 
-        return await ApplyUpdateAsync(complaint, updateRequest, cancellationToken);
+        return await ApplyUpdateAsync(
+            complaint, updateRequest, cancellationToken);
     }
 
     public async Task<ComplaintOperationResult> UpdateStatusAsync(
@@ -314,6 +328,7 @@ public class ComplaintService : IComplaintService
                 status,
                 request.Status,
                 StringComparison.OrdinalIgnoreCase));
+
         complaint.UpdatedAt = DateTime.UtcNow;
 
         var updated = await _complaintRepository.UpdateAsync(
@@ -338,6 +353,7 @@ public class ComplaintService : IComplaintService
         var complaint = await _complaintRepository.GetByIdAsync(
             id,
             cancellationToken);
+
         if (complaint is null)
         {
             return new ComplaintOperationResult(
@@ -353,6 +369,7 @@ public class ComplaintService : IComplaintService
         var staff = await _authRepository.GetByIdAsync(
             staffId,
             cancellationToken);
+
         if (staff is null ||
             !string.Equals(
                 staff.Role,
@@ -369,6 +386,7 @@ public class ComplaintService : IComplaintService
 
         complaint.AssignedStaffId = staff.Id;
         complaint.UpdatedAt = DateTime.UtcNow;
+
         var updated = await _complaintRepository.UpdateAsync(
             complaint,
             cancellationToken);
@@ -395,13 +413,20 @@ public class ComplaintService : IComplaintService
         var complaint = await _complaintRepository.GetByIdAsync(
             id,
             cancellationToken);
+
         if (complaint is null)
         {
             return new ComplaintOperationResult(
                 ComplaintOperationOutcome.NotFound);
         }
 
-        if (!CanManageComplaint(complaint, role, departmentId))
+        var isAutomationService = string.Equals(
+    role,
+    UserRoles.AutomationService,
+    StringComparison.Ordinal);
+
+        if (!isAutomationService &&
+            !CanManageComplaint(complaint, role, departmentId))
         {
             return new ComplaintOperationResult(
                 ComplaintOperationOutcome.Forbidden);
@@ -412,6 +437,7 @@ public class ComplaintService : IComplaintService
                 complaint.Category,
                 request.Category,
                 StringComparison.OrdinalIgnoreCase);
+
         var priorityChanged = request.Priority is not null &&
             !string.Equals(
                 complaint.Priority,
@@ -437,12 +463,41 @@ public class ComplaintService : IComplaintService
         if (priorityChanged)
         {
             complaint.Priority = request.Priority!;
+
             complaint.SlaDueAt = _slaCalculationService.CalculateDueDate(
                 complaint.Priority,
                 DateTime.UtcNow);
         }
 
+        // Save AI classification metadata when provided.
+        if (request.Confidence.HasValue ||
+            !string.IsNullOrWhiteSpace(request.Provider) ||
+            !string.IsNullOrWhiteSpace(request.SuggestedDepartmentCode))
+        {
+            complaint.AiClassification = new AiClassification
+            {
+                Provider = request.Provider ?? "Unknown",
+
+                Confidence = request.Confidence ?? 0,
+
+                SuggestedCategory =
+                    request.Category ?? complaint.Category,
+
+                SuggestedPriority =
+                    request.Priority ?? complaint.Priority,
+
+                SuggestedDepartmentCode =
+                    request.SuggestedDepartmentCode,
+
+                // Temporary default.
+                // Replace with a server-side review policy.
+                RequiresReview = (request.Confidence ?? 0)
+   < _aiClassificationOptions.Value.ConfidenceThreshold
+            };
+        }
+
         complaint.UpdatedAt = DateTime.UtcNow;
+
         var updated = await _complaintRepository.UpdateAsync(
             complaint,
             cancellationToken);
@@ -459,7 +514,8 @@ public class ComplaintService : IComplaintService
         string id,
         CancellationToken cancellationToken = default)
     {
-        return _complaintRepository.DeleteAsync(id, cancellationToken);
+        return _complaintRepository.DeleteAsync(
+            id, cancellationToken);
     }
 
     private async Task<ComplaintDto?> ApplyUpdateAsync(
@@ -467,7 +523,6 @@ public class ComplaintService : IComplaintService
         UpdateComplaintRequest request,
         CancellationToken cancellationToken)
     {
-        // 3. Check whether category or priority changed
         var categoryChanged = !string.Equals(
             complaint.Category,
             request.Category,
@@ -478,7 +533,6 @@ public class ComplaintService : IComplaintService
             request.Priority,
             StringComparison.OrdinalIgnoreCase);
 
-        // 4. Reassign department if category changes
         if (categoryChanged)
         {
             var newDepartmentId =
@@ -489,31 +543,25 @@ public class ComplaintService : IComplaintService
             if (complaint.DepartmentId != newDepartmentId)
             {
                 complaint.DepartmentId = newDepartmentId;
-
-                // Previous staff assignment may no longer be valid
                 complaint.AssignedStaffId = null;
             }
         }
 
-        // 5. Update complaint details
         complaint.Title = request.Title;
         complaint.Description = request.Description;
         complaint.Category = request.Category;
         complaint.Priority = request.Priority;
 
-        // 6. Update location
-        complaint.Location =
-            new CivicComplaint.Domain.ValueObjects.ComplaintLocation
-            {
-                Address = request.Location.Address,
-                City = request.Location.City,
-                State = request.Location.State,
-                PostalCode = request.Location.PostalCode,
-                Latitude = request.Location.Latitude,
-                Longitude = request.Location.Longitude
-            };
+        complaint.Location = new ComplaintLocation
+        {
+            Address = request.Location.Address,
+            City = request.Location.City,
+            State = request.Location.State,
+            PostalCode = request.Location.PostalCode,
+            Latitude = request.Location.Latitude,
+            Longitude = request.Location.Longitude
+        };
 
-        // 7. Recalculate SLA if priority changes
         var now = DateTime.UtcNow;
 
         if (priorityChanged)
@@ -524,16 +572,15 @@ public class ComplaintService : IComplaintService
                     now);
         }
 
-        // 8. Update audit timestamp
         complaint.UpdatedAt = now;
 
-        // 9. Persist changes
-        var updated = await _complaintRepository.UpdateAsync(complaint, cancellationToken);
+        var updated = await _complaintRepository.UpdateAsync(
+            complaint,
+            cancellationToken);
 
         if (!updated)
             return null;
 
-        // 10. Return updated complaint
         return MapToDto(complaint);
     }
 
@@ -550,30 +597,54 @@ public class ComplaintService : IComplaintService
         }
 
         var allowed =
-            string.Equals(role, UserRoles.Admin, StringComparison.Ordinal) ||
-            (string.Equals(role, UserRoles.Citizen, StringComparison.Ordinal) &&
-                string.Equals(complaint.CitizenId, userId, StringComparison.Ordinal)) ||
-            (string.Equals(role, UserRoles.DepartmentStaff, StringComparison.Ordinal) &&
-                !string.IsNullOrWhiteSpace(departmentId) &&
-                string.Equals(complaint.DepartmentId, departmentId, StringComparison.Ordinal));
+            string.Equals(
+                role,
+                UserRoles.Admin,
+                StringComparison.Ordinal) ||
+
+            (string.Equals(
+                role,
+                UserRoles.Citizen,
+                StringComparison.Ordinal) &&
+             string.Equals(
+                complaint.CitizenId,
+                userId,
+                StringComparison.Ordinal)) ||
+
+            (string.Equals(
+                role,
+                UserRoles.DepartmentStaff,
+                StringComparison.Ordinal) &&
+             !string.IsNullOrWhiteSpace(departmentId) &&
+             string.Equals(
+                complaint.DepartmentId,
+                departmentId,
+                StringComparison.Ordinal));
 
         return allowed
             ? new ComplaintResourceResult(
                 ComplaintResourceOutcome.Found,
                 MapToDto(complaint))
-            : new ComplaintResourceResult(ComplaintResourceOutcome.Forbidden);
+            : new ComplaintResourceResult(
+                ComplaintResourceOutcome.Forbidden);
     }
 
     private static bool CanManageComplaint(
         Complaint complaint,
         string role,
         string? departmentId) =>
-        string.Equals(role, UserRoles.Admin, StringComparison.Ordinal) ||
-        (string.Equals(role, UserRoles.DepartmentStaff, StringComparison.Ordinal) &&
-            !string.IsNullOrWhiteSpace(departmentId) &&
-            string.Equals(
-                complaint.DepartmentId,
-                departmentId,
-                StringComparison.Ordinal));
+        string.Equals(
+            role,
+            UserRoles.Admin,
+            StringComparison.Ordinal) ||
 
+        (string.Equals(
+            role,
+            UserRoles.DepartmentStaff,
+            StringComparison.Ordinal) &&
+         !string.IsNullOrWhiteSpace(departmentId) &&
+         string.Equals(
+            complaint.DepartmentId,
+            departmentId,
+            StringComparison.Ordinal));
 }

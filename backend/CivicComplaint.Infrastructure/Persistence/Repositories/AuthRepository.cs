@@ -65,7 +65,11 @@ public sealed class AuthRepository : IAuthRepository
     {
         var filter = Builders<UserAccountDocument>.Filter.In(
             user => user.Role,
-            [UserRoles.Admin, UserRoles.DepartmentStaff]);
+            [
+                UserRoles.Admin,
+                UserRoles.DepartmentStaff,
+                UserRoles.AutomationService
+            ]);
         var documents = await _users.Find(filter)
             .SortBy(user => user.FullName)
             .ToListAsync(cancellationToken);

@@ -183,6 +183,48 @@ public sealed class AdminProvisioningApiTests
     }
 
     [Fact]
+    public async Task Admin_CanCreateAutomationServiceWithoutDepartmentAndListIt()
+    {
+        using var factory = new ApiTestFactory();
+        var token = await AuthApiTests.CreateTokenForUserAsync(
+            factory,
+            "admin@example.com",
+            UserRoles.Admin,
+            null);
+        using var client = factory.CreateClient();
+        using var request = AuthorizedRequest(
+            HttpMethod.Post,
+            "/api/admin/users",
+            token);
+        request.Content = JsonContent.Create(new CreateManagedUserRequest
+        {
+            FullName = "Complaint Classifier",
+            Email = "classifier@example.com",
+            Password = "ValidTestPassword123!",
+            Role = UserRoles.AutomationService
+        });
+
+        using var response = await client.SendAsync(request);
+        using var list = await client.SendAsync(AuthorizedRequest(
+            HttpMethod.Get,
+            "/api/admin/users",
+            token));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<ManagedUserDto>();
+        Assert.NotNull(created);
+        Assert.Equal(UserRoles.AutomationService, created.Role);
+        Assert.Null(created.DepartmentId);
+        var users = await list.Content.ReadFromJsonAsync<List<ManagedUserDto>>();
+        Assert.NotNull(users);
+        Assert.Contains(
+            users,
+            user => user.Role == UserRoles.AutomationService &&
+                user.Email == "classifier@example.com");
+    }
+
+    [Fact]
     public async Task ManagedUserCreation_RejectsInvalidDepartmentAndNonAdmins()
     {
         using var factory = new ApiTestFactory();

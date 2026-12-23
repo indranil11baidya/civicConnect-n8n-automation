@@ -10,8 +10,10 @@ public sealed class UpdateComplaintClassificationValidator
     {
         RuleFor(request => request)
             .Must(request =>
-                request.Category is not null || request.Priority is not null)
-            .WithMessage("At least one classification field must be provided.");
+                request.Category is not null ||
+                request.Priority is not null)
+            .WithMessage(
+                "At least one classification field must be provided.");
 
         RuleFor(request => request.Category)
             .NotEmpty()
@@ -23,5 +25,15 @@ public sealed class UpdateComplaintClassificationValidator
                     priority,
                     StringComparer.OrdinalIgnoreCase))
             .WithMessage("Priority must be Low, Medium, or High.");
+
+        RuleFor(request => request.Confidence)
+            .InclusiveBetween(0, 1)
+            .When(request => request.Confidence.HasValue);
+
+        RuleFor(request => request.Provider)
+            .MaximumLength(50);
+
+        RuleFor(request => request.SuggestedDepartmentCode)
+            .MaximumLength(20);
     }
 }

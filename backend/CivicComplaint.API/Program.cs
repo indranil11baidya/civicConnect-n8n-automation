@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using CivicComplaint.Application.Features.Complaints.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -33,6 +34,13 @@ builder.Services.Configure<JwtSettings>(
     builder.Configuration.GetSection("Jwt"));
 builder.Services.Configure<AdminBootstrapSettings>(
     builder.Configuration.GetSection("AdminBootstrap"));
+builder.Services.Configure<AiClassificationOptions>(
+    builder.Configuration.GetSection("AiClassification"));
+builder.Services.AddOptions<AiClassificationOptions>()
+    .Bind(builder.Configuration.GetSection(
+        AiClassificationOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 builder.Services.AddSingleton<IPasswordHasher<UserAccount>,
     PasswordHasher<UserAccount>>();
 builder.Services.AddScoped<IAuthService, JwtAuthService>();

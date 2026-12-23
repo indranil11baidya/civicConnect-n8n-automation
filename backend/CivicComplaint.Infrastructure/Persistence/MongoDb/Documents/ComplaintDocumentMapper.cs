@@ -1,3 +1,4 @@
+
 using CivicComplaint.Domain.Entities;
 using CivicComplaint.Domain.ValueObjects;
 
@@ -37,7 +38,10 @@ public static class ComplaintDocumentMapper
                 {
                     Provider = document.AiClassification.Provider,
                     Confidence = document.AiClassification.Confidence,
-                    RequiresReview = document.AiClassification.RequiresReview
+                    RequiresReview = document.AiClassification.RequiresReview,
+                    SuggestedCategory = document.AiClassification.SuggestedCategory,
+                    SuggestedPriority = document.AiClassification.SuggestedPriority,
+                    SuggestedDepartmentCode = document.AiClassification.SuggestedDepartmentCode
                 },
 
             CreatedAt = document.CreatedAt,
@@ -78,7 +82,10 @@ public static class ComplaintDocumentMapper
                 {
                     Provider = complaint.AiClassification.Provider,
                     Confidence = complaint.AiClassification.Confidence,
-                    RequiresReview = complaint.AiClassification.RequiresReview
+                    RequiresReview = complaint.AiClassification.RequiresReview,
+                    SuggestedCategory = complaint.AiClassification.SuggestedCategory,
+                    SuggestedPriority = complaint.AiClassification.SuggestedPriority,
+                    SuggestedDepartmentCode = complaint.AiClassification.SuggestedDepartmentCode
                 },
 
             CreatedAt = complaint.CreatedAt,
