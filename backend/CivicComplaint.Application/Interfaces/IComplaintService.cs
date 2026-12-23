@@ -79,4 +79,8 @@ Task<ComplaintDto?> UpdateAsync(
     Task<bool> DeleteAsync(
         string id,
         CancellationToken cancellationToken = default);
+    
+    Task<ComplaintOperationResult> SubmitClassificationForReviewAsync(
+    string id, UpdateComplaintClassificationRequest request,
+    string role, CancellationToken cancellationToken = default);
 }

@@ -628,7 +628,58 @@ public class ComplaintService : IComplaintService
             : new ComplaintResourceResult(
                 ComplaintResourceOutcome.Forbidden);
     }
+    public async Task<ComplaintOperationResult> SubmitClassificationForReviewAsync(
+        string id,
+        UpdateComplaintClassificationRequest request,
+        string role,
+        CancellationToken cancellationToken = default)
+    {
+        await _updateComplaintClassificationValidator.ValidateAndThrowAsync(
+            request,
+            cancellationToken);
 
+        if (!string.Equals(
+            role,
+            UserRoles.AutomationService,
+            StringComparison.Ordinal))
+        {
+            return new ComplaintOperationResult(
+                ComplaintOperationOutcome.Forbidden);
+        }
+
+        var complaint = await _complaintRepository.GetByIdAsync(
+            id,
+            cancellationToken);
+
+        if (complaint is null)
+        {
+            return new ComplaintOperationResult(
+                ComplaintOperationOutcome.NotFound);
+        }
+
+        complaint.AiClassification = new AiClassification
+        {
+            Provider = request.Provider ?? "Unknown",
+            Confidence = request.Confidence ?? 0,
+            SuggestedCategory = request.Category ?? complaint.Category,
+            SuggestedPriority = request.Priority ?? complaint.Priority,
+            SuggestedDepartmentCode = request.SuggestedDepartmentCode,
+            RequiresReview = true
+        };
+
+        complaint.UpdatedAt = DateTime.UtcNow;
+
+        var updated = await _complaintRepository.UpdateAsync(
+            complaint,
+            cancellationToken);
+
+        return updated
+            ? new ComplaintOperationResult(
+                ComplaintOperationOutcome.Succeeded,
+                MapToDto(complaint))
+            : new ComplaintOperationResult(
+                ComplaintOperationOutcome.NotFound);
+    }
     private static bool CanManageComplaint(
         Complaint complaint,
         string role,

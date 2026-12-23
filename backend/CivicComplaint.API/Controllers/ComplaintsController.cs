@@ -341,6 +341,35 @@ public class ComplaintsController : ControllerBase
         };
     }
 
+    [HttpPatch("{id}/ai-classification-review")]
+    [Authorize(Roles = UserRoles.AutomationService)]
+    public async Task<IActionResult> SubmitClassificationForReview(
+    string id,
+    [FromBody] UpdateComplaintClassificationRequest request,
+    CancellationToken cancellationToken)
+    {
+        var result = await _complaintService.SubmitClassificationForReviewAsync(
+            id,
+            request,
+            GetRole(),
+            cancellationToken);
+
+        return result.Outcome switch
+        {
+            ComplaintOperationOutcome.Succeeded => Ok(result.Complaint),
+
+            ComplaintOperationOutcome.Forbidden => Forbid(),
+
+            ComplaintOperationOutcome.NotFound => NotFound(new
+            {
+                message = $"Complaint with ID '{id}' was not found."
+            }),
+
+            _ => throw new InvalidOperationException(
+                "Unknown classification review submission outcome.")
+        };
+    }
+
     private string GetRole() =>
         User.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
 
