@@ -1,0 +1,191 @@
+@CivicComplaint.API_HostAddress = http://localhost:5255
+# Configure Jwt__Key with a random secret of at least 32 bytes before starting the API.
+
+GET {{CivicComplaint.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
+
+### Partially update a complaint
+PATCH {{CivicComplaint.API_HostAddress}}/api/complaints/complaint-id
+Content-Type: application/json
+
+{
+  "priority": "High",
+  "location": {
+    "city": "Springfield"
+  }
+}
+
+### Patch a complaint that does not exist
+PATCH {{CivicComplaint.API_HostAddress}}/api/complaints/not-found
+Content-Type: application/json
+
+{
+  "priority": "High"
+}
+
+### Delete a complaint
+DELETE {{CivicComplaint.API_HostAddress}}/api/complaints/complaint-id
+
+### Delete a complaint that does not exist
+DELETE {{CivicComplaint.API_HostAddress}}/api/complaints/not-found
+
+### Sign up (configure Jwt:Key before starting the API)
+POST {{CivicComplaint.API_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Alex Morgan",
+  "email": "alex.morgan@example.com",
+  "password": "{{signupPassword}}"
+}
+
+### Legacy signup route (register is the canonical route)
+POST {{CivicComplaint.API_HostAddress}}/api/auth/signup
+Content-Type: application/json
+
+{
+  "fullName": "Alex Morgan",
+  "email": "alex.morgan@example.com",
+  "password": "{{signupPassword}}"
+}
+
+### Log in
+POST {{CivicComplaint.API_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "alex.morgan@example.com",
+  "password": "{{signupPassword}}"
+}
+
+# Configure a random secret of at least 32 bytes before starting the API:
+# dotnet user-secrets set "AdminBootstrap:Token" "<random-secret>" --project backend/CivicComplaint.API
+# After first-admin setup, remove it with:
+# dotnet user-secrets remove "AdminBootstrap:Token" --project backend/CivicComplaint.API
+### Bootstrap the first admin (one-time, secret-protected)
+POST {{CivicComplaint.API_HostAddress}}/api/auth/bootstrap-admin
+Content-Type: application/json
+
+{
+  "fullName": "Initial Administrator",
+  "email": "admin@example.com",
+  "password": "{{adminPassword}}",
+  "bootstrapToken": "{{adminBootstrapToken}}"
+}
+
+### Create a complaint as an authenticated citizen
+POST {{CivicComplaint.API_HostAddress}}/api/complaints
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Street light is not working",
+  "description": "The street light at the corner has been out since yesterday.",
+  "category": "Electricity",
+  "priority": "Medium",
+  "location": {
+    "address": "12 Main Street",
+    "city": "Springfield",
+    "state": "CA",
+    "postalCode": "90210",
+    "latitude": 34.05,
+    "longitude": -118.25
+  }
+}
+
+### Get a complaint by its ID (owner, assigned department staff, or admin)
+GET {{CivicComplaint.API_HostAddress}}/api/complaints/{{complaintId}}
+Authorization: Bearer {{accessToken}}
+
+### List the authenticated citizen's complaints
+GET {{CivicComplaint.API_HostAddress}}/api/complaints/my
+Authorization: Bearer {{accessToken}}
+
+### Track a complaint by ticket number
+GET {{CivicComplaint.API_HostAddress}}/api/complaints/track/{{ticketNumber}}
+Authorization: Bearer {{accessToken}}
+
+### Department staff complaints (admins may add ?departmentId=...)
+GET {{CivicComplaint.API_HostAddress}}/api/staff/complaints?page=1&pageSize=10
+Authorization: Bearer {{staffAccessToken}}
+
+### List available staff (admins may add ?departmentId=...)
+GET {{CivicComplaint.API_HostAddress}}/api/staff
+Authorization: Bearer {{staffAccessToken}}
+
+### Change a complaint status (department staff for their own department or admin)
+# Signup creates Citizen accounts only. Privileged roles and departmentId must be assigned in MongoDB.
+# Sign in again after provisioning so the JWT contains the updated role claims.
+PATCH {{CivicComplaint.API_HostAddress}}/api/Complaints/complaint-id/status
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "status": "In Progress"
+}
+
+### Assign a complaint to a department staff member
+PATCH {{CivicComplaint.API_HostAddress}}/api/complaints/{{complaintId}}/assign
+Authorization: Bearer {{staffAccessToken}}
+Content-Type: application/json
+
+{
+  "staffId": "{{staffId}}"
+}
+
+### Resolve a complaint (department staff in the complaint's department or admin)
+POST {{CivicComplaint.API_HostAddress}}/api/complaints/{{complaintId}}/resolve
+Authorization: Bearer {{staffAccessToken}}
+
+### Admin dashboard counts
+GET {{CivicComplaint.API_HostAddress}}/api/admin/dashboard
+Authorization: Bearer {{adminAccessToken}}
+
+### List active departments for account provisioning
+GET {{CivicComplaint.API_HostAddress}}/api/admin/departments
+Authorization: Bearer {{adminAccessToken}}
+
+### List administrator and department staff accounts
+GET {{CivicComplaint.API_HostAddress}}/api/admin/users
+Authorization: Bearer {{adminAccessToken}}
+
+### Create a department staff account
+POST {{CivicComplaint.API_HostAddress}}/api/admin/users
+Authorization: Bearer {{adminAccessToken}}
+Content-Type: application/json
+
+{
+  "fullName": "Jordan Lee",
+  "email": "jordan.lee@example.com",
+  "password": "{{staffPassword}}",
+  "role": "DepartmentStaff",
+  "departmentId": "{{departmentId}}"
+}
+
+### Create another administrator
+POST {{CivicComplaint.API_HostAddress}}/api/admin/users
+Authorization: Bearer {{adminAccessToken}}
+Content-Type: application/json
+
+{
+  "fullName": "Morgan Taylor",
+  "email": "morgan.taylor@example.com",
+  "password": "{{adminPassword}}",
+  "role": "Admin"
+}
+
+### Edit department staff details (changing department clears assignments)
+PATCH {{CivicComplaint.API_HostAddress}}/api/admin/users/{{staffUserId}}
+Authorization: Bearer {{adminAccessToken}}
+Content-Type: application/json
+
+{
+  "fullName": "Jordan Lee",
+  "departmentId": "{{departmentId}}"
+}
+
+### Delete department staff (clears assignments and invalidates their JWT)
+DELETE {{CivicComplaint.API_HostAddress}}/api/admin/users/{{staffUserId}}
+Authorization: Bearer {{adminAccessToken}}

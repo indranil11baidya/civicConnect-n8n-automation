@@ -1,0 +1,32 @@
+
+# macOS
+.DS_Store
+
+# .NET build files
+**/bin/
+**/obj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Node.js
+**/node_modules/
+**/dist/
+**/.vite/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+**/secrets.json
+
+# IDE settings
+.idea/
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
