@@ -82,6 +82,17 @@ public class ComplaintsController : ControllerBase
         return Ok(result.Complaint);
     }
 
+    [HttpGet("overdue")]
+    [Authorize(Roles = UserRoles.Admin)]
+    public async Task<ActionResult<IReadOnlyList<ComplaintDto>>> GetOverdue(
+    CancellationToken cancellationToken)
+    {
+        var complaints = await _complaintService.GetOverdueAsync(
+            cancellationToken);
+
+        return Ok(complaints);
+    }
+
     [HttpGet("my")]
     [Authorize(Roles = UserRoles.Citizen)]
     [ProducesResponseType(typeof(IReadOnlyList<ComplaintDto>), StatusCodes.Status200OK)]

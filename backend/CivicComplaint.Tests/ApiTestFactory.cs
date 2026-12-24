@@ -1,3 +1,4 @@
+
 using System.Collections.Concurrent;
 using System.Text;
 using CivicComplaint.API.Services;
@@ -37,6 +38,7 @@ internal sealed class ApiTestFactory : WebApplicationFactory<Program>
         builder.UseSetting("Jwt:Audience", TestJwtAudience);
         builder.UseSetting("MongoDb:ConnectionString", "mongodb://localhost:27017");
         builder.UseSetting("MongoDb:DatabaseName", "civicComplaintDB");
+
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -58,6 +60,7 @@ internal sealed class ApiTestFactory : WebApplicationFactory<Program>
                 settings.Issuer = TestJwtIssuer;
                 settings.Audience = TestJwtAudience;
             });
+
             services.PostConfigure<JwtBearerOptions>(
                 JwtBearerDefaults.AuthenticationScheme,
                 options =>
@@ -65,8 +68,10 @@ internal sealed class ApiTestFactory : WebApplicationFactory<Program>
                     options.TokenValidationParameters.IssuerSigningKey =
                         new SymmetricSecurityKey(
                             Encoding.UTF8.GetBytes(TestJwtKey));
+
                     options.TokenValidationParameters.ValidIssuer =
                         TestJwtIssuer;
+
                     options.TokenValidationParameters.ValidAudience =
                         TestJwtAudience;
                 });
@@ -87,6 +92,7 @@ internal sealed class InMemoryAuthRepository : IAuthRepository
 {
     private readonly ConcurrentDictionary<string, UserAccount> _users =
         new(StringComparer.Ordinal);
+
     private readonly object _bootstrapLock = new();
     private bool _bootstrapClaimed;
 
@@ -119,8 +125,10 @@ internal sealed class InMemoryAuthRepository : IAuthRepository
     {
         IEnumerable<UserAccount> staff = _users.Values.Where(
             user => user.Role == UserRoles.DepartmentStaff);
+
         if (!string.IsNullOrWhiteSpace(departmentId))
             staff = staff.Where(user => user.DepartmentId == departmentId);
+
         return Task.FromResult<IReadOnlyList<UserAccount>>(staff.ToList());
     }
 
@@ -138,7 +146,8 @@ internal sealed class InMemoryAuthRepository : IAuthRepository
 
     public Task<bool> HasAnyAdminAsync(
         CancellationToken cancellationToken = default) =>
-        Task.FromResult(_users.Values.Any(user => user.Role == UserRoles.Admin));
+        Task.FromResult(
+            _users.Values.Any(user => user.Role == UserRoles.Admin));
 
     public Task<bool> CreateFirstAdminAsync(
         UserAccount user,
@@ -153,6 +162,7 @@ internal sealed class InMemoryAuthRepository : IAuthRepository
             }
 
             _bootstrapClaimed = true;
+
             if (_users.TryAdd(user.NormalizedEmail, user))
             {
                 return Task.FromResult(true);
@@ -170,11 +180,13 @@ internal sealed class InMemoryAuthRepository : IAuthRepository
         var existing = _users.Values.FirstOrDefault(
             account => account.Id == user.Id &&
                 account.Role == UserRoles.DepartmentStaff);
+
         if (existing is null)
             return Task.FromResult(false);
 
         existing.FullName = user.FullName;
         existing.DepartmentId = user.DepartmentId;
+
         return Task.FromResult(true);
     }
 
@@ -185,6 +197,7 @@ internal sealed class InMemoryAuthRepository : IAuthRepository
         var existing = _users.Values.FirstOrDefault(
             account => account.Id == userId &&
                 account.Role == UserRoles.DepartmentStaff);
+
         return Task.FromResult(
             existing is not null &&
                 _users.TryRemove(existing.NormalizedEmail, out _));
@@ -195,7 +208,8 @@ internal sealed class InMemoryComplaintRepository : IComplaintRepository
 {
     private readonly ConcurrentDictionary<string, Complaint> _complaints = new();
 
-    public void Add(Complaint complaint) => _complaints[complaint.Id] = complaint;
+    public void Add(Complaint complaint) =>
+        _complaints[complaint.Id] = complaint;
 
     public Complaint? Find(string id) =>
         _complaints.TryGetValue(id, out var complaint) ? complaint : null;
@@ -231,11 +245,15 @@ internal sealed class InMemoryComplaintRepository : IComplaintRepository
         GetStatusCountsAsync(CancellationToken cancellationToken = default)
     {
         var complaints = _complaints.Values.ToList();
+
         return Task.FromResult((
             (long)complaints.Count,
-            complaints.LongCount(item => item.Status == ComplaintStatuses.Submitted),
-            complaints.LongCount(item => item.Status == ComplaintStatuses.InProgress),
-            complaints.LongCount(item => item.Status == ComplaintStatuses.Resolved)));
+            complaints.LongCount(item =>
+                item.Status == ComplaintStatuses.Submitted),
+            complaints.LongCount(item =>
+                item.Status == ComplaintStatuses.InProgress),
+            complaints.LongCount(item =>
+                item.Status == ComplaintStatuses.Resolved)));
     }
 
     public Task<long> UnassignStaffAsync(
@@ -245,6 +263,7 @@ internal sealed class InMemoryComplaintRepository : IComplaintRepository
         var assigned = _complaints.Values
             .Where(complaint => complaint.AssignedStaffId == staffId)
             .ToList();
+
         foreach (var complaint in assigned)
         {
             complaint.AssignedStaffId = null;
@@ -261,6 +280,24 @@ internal sealed class InMemoryComplaintRepository : IComplaintRepository
             _complaints.Values.ToList());
     }
 
+    // Returns complaints whose SLA deadline has passed
+    // and which are not yet resolved.
+    public Task<IReadOnlyList<Complaint>> GetOverdueAsync(
+        DateTime utcNow,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<Complaint> overdue = _complaints.Values
+            .Where(complaint =>
+                complaint.SlaDueAt.HasValue &&
+                complaint.SlaDueAt.Value < utcNow &&
+                (complaint.Status == ComplaintStatuses.Submitted ||
+                 complaint.Status == ComplaintStatuses.InProgress))
+            .OrderBy(complaint => complaint.SlaDueAt)
+            .ToList();
+
+        return Task.FromResult(overdue);
+    }
+
     public Task<(IReadOnlyList<Complaint> Items, long TotalCount)> GetPagedAsync(
         int page,
         int pageSize,
@@ -270,16 +307,22 @@ internal sealed class InMemoryComplaintRepository : IComplaintRepository
         CancellationToken cancellationToken = default)
     {
         IEnumerable<Complaint> matches = _complaints.Values;
+
         if (!string.IsNullOrWhiteSpace(status))
             matches = matches.Where(item => item.Status == status);
+
         if (!string.IsNullOrWhiteSpace(priority))
             matches = matches.Where(item => item.Priority == priority);
+
         if (!string.IsNullOrWhiteSpace(departmentId))
             matches = matches.Where(item => item.DepartmentId == departmentId);
 
         var result = matches.ToList();
+
         return Task.FromResult<(IReadOnlyList<Complaint>, long)>(
-            (result.Skip((page - 1) * pageSize).Take(pageSize).ToList(), result.Count));
+            (result.Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToList(), result.Count));
     }
 
     public Task CreateAsync(
@@ -329,6 +372,8 @@ internal sealed class InMemoryDepartmentRepository : IDepartmentRepository
         CancellationToken cancellationToken = default)
     {
         return Task.FromResult<IReadOnlyList<Department>>(
-            _departments.Values.Where(department => department.IsActive).ToList());
+            _departments.Values
+                .Where(department => department.IsActive)
+                .ToList());
     }
 }

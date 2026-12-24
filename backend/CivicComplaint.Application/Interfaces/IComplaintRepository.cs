@@ -45,4 +45,5 @@ public interface IComplaintRepository
         string id,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<Complaint>> GetOverdueAsync(DateTime utcNow, CancellationToken cancellationToken = default);
 }

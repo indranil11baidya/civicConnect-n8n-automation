@@ -194,4 +194,33 @@ public class ComplaintRepository : IComplaintRepository
         return result.DeletedCount > 0;
     }
 
+    public async Task<IReadOnlyList<Complaint>> GetOverdueAsync(
+    DateTime utcNow,
+    CancellationToken cancellationToken = default)
+    {
+        var filterBuilder = Builders<ComplaintDocument>.Filter;
+
+        var filter = filterBuilder.And(
+            filterBuilder.Lt(
+                complaint => complaint.SlaDueAt,
+                (DateTime?)utcNow),
+
+            filterBuilder.In(
+                complaint => complaint.Status,
+                new[]
+                {
+                "Submitted",
+                "In Progress"
+                })
+        );
+
+        var documents = await _complaints
+            .Find(filter)
+            .SortBy(complaint => complaint.SlaDueAt)
+            .ToListAsync(cancellationToken);
+
+        return documents
+            .Select(ComplaintDocumentMapper.ToDomain)
+            .ToList();
+    }
 }

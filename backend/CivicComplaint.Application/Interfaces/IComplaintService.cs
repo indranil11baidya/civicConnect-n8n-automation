@@ -83,4 +83,6 @@ Task<ComplaintDto?> UpdateAsync(
     Task<ComplaintOperationResult> SubmitClassificationForReviewAsync(
     string id, UpdateComplaintClassificationRequest request,
     string role, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ComplaintDto>> GetOverdueAsync(CancellationToken cancellationToken = default);
 }

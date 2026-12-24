@@ -64,6 +64,20 @@ public class ComplaintService : IComplaintService
         return complaints.Select(MapToDto).ToList();
     }
 
+    public async Task<IReadOnlyList<ComplaintDto>> GetOverdueAsync(
+    CancellationToken cancellationToken = default)
+    {
+        var utcNow = DateTime.UtcNow;
+
+        var complaints = await _complaintRepository.GetOverdueAsync(
+            utcNow,
+            cancellationToken);
+
+        return complaints
+            .Select(MapToDto)
+            .ToList();
+    }
+
     public async Task<ComplaintDto?> GetByIdAsync(
         string id,
         CancellationToken cancellationToken = default)
